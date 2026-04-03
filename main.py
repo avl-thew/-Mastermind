@@ -9,7 +9,7 @@ from kivy.graphics import Rectangle, Color, Ellipse, Line
 from kivy.uix.button import Button
 from kivy.uix.widget import Widget
 
-Window.size = (450, 800)  # 9x16
+Window.size = (450, 850)  # 9x16
 # create a library of colors
 red = 1, 0, 0
 orange = 1, 0.5, 0
@@ -209,47 +209,62 @@ class MainWidget(Widget):
         self.update_bg()
 
     def on_touch_down(self, touch):
-        global turn, guess_colors, answer_colors
+        global turn, guess_colors, answer_colors, solved  # ← ВАЖНО: добавили solved!
         x_pos = touch.pos[0] / self.width * 100
         y_pos = touch.pos[1] / self.height * 100
         print(x_pos, y_pos)
         y_row = 100 / 13
+        
         if not self.menu:
-            # check if a color is selected from the color options row 7-93 in x pos is valid colors
+            # Выбор цвета из палитры
             if y_row < y_pos < y_row * 2 and 7 <= x_pos <= 93:
                 index = int((x_pos - 7) / 14.5)
                 self.selected_color = index
-            # check if submit is pressed and increment turn
+                
+            # Кнопка Submit
             elif y_pos < y_row and x_pos < 50:
                 if white not in guess_colors[turn]:
                     self.check_guess()
-                    turn += 1
-                    if turn >= 8:
-                        print(answer_colors)
-                    guess_colors[turn] = [white, white, white, white]
-                    with self.canvas:
-                        for i in range(4):
-                            self.guesses[turn].insert(i, Ellipse(bg_color=Color(white[0], white[1], white[2])))
-                            self.guesses[turn].pop(i + 1)
-            # check if you clicked on a circle in the active turn to set it to selected color
-            elif y_row * (turn + 2) < y_pos < y_row * (turn + 3) and 20 <= x_pos:
+                    
+                    # Если ещё не решили и есть ходы — продолжаем
+                    if not solved and turn < 9:  # 0-9 = 10 ходов
+                        turn += 1
+                        guess_colors[turn] = [white, white, white, white]
+                        with self.canvas:
+                            for i in range(4):
+                                self.guesses[turn].insert(i, Ellipse(bg_color=Color(white[0], white[1], white[2])))
+                                self.guesses[turn].pop(i + 1)
+                    
+                    # Если ходы закончились И не угадали — игрок проиграл
+                    elif not solved and turn >= 9:
+                        solved = True  # ← Показываем ответ!
+                    
+                    # Обновляем интерфейс сразу
+                    self.update_bg()
+                    
+            # Клик по кружкам текущего хода для установки цвета
+            elif y_row * (turn + 2) < y_pos < y_row * (turn + 3) and 20 <= x_pos <= 93 and turn < 10 and not solved:
                 index = int((x_pos - 20) / 20)
-                guess_colors[turn][index] = self.selected_color
-                color = choice_colors[self.selected_color]
-                with self.canvas:
-                    self.guesses[turn].insert(index, Ellipse(bg_color=Color(color[0], color[1], color[2])))
-                    self.guesses[turn].pop(index + 1)
-        # check if restart is pressed, if so, generate new answers and clear out board4
+                if 0 <= index < 4:  # защита от выхода за границы
+                    guess_colors[turn][index] = self.selected_color
+                    color = choice_colors[self.selected_color]
+                    with self.canvas:
+                        self.guesses[turn].insert(index, Ellipse(bg_color=Color(color[0], color[1], color[2])))
+                        self.guesses[turn].pop(index + 1)
+        
+        # Кнопка Restart (всегда активна)
         if y_pos < y_row and x_pos > 50:
             self.menu = False
             new_answers = [random.choice(choice_colors), random.choice(choice_colors),
-                           random.choice(choice_colors),
-                           random.choice(choice_colors)]
+                        random.choice(choice_colors),
+                        random.choice(choice_colors)]
             answer_colors = new_answers
             turn = 0
+            solved = False  # сбрасываем флаг победы
             self.redraw()
             self.init_bg()
-        # check if menu is pressed and either display or put away the menu based on that click
+            
+        # Кнопка Menu
         elif y_pos > 12 * y_row and x_pos < 20:
             if not self.menu:
                 self.menu = True
@@ -257,6 +272,7 @@ class MainWidget(Widget):
                 self.menu = False
                 for i in range(len(self.menu_rects)):
                     self.menu_rects[i].size = (0, 0)
+                    
         self.update_bg()
 
     def draw_menu(self):
